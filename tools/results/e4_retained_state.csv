@@ -1,0 +1,11 @@
+mode,rep,device_got_config,config_delay_after_start_s,new_backend_got_status,status_delay_ms,new_backend_got_config
+naive,1,False,,False,,False
+naive,2,False,,False,,False
+naive,3,False,,False,,False
+naive,4,False,,False,,False
+naive,5,False,,False,,False
+reliable,1,True,0.237,True,1.2,True
+reliable,2,True,0.256,True,1.5,True
+reliable,3,True,0.246,True,1.1,True
+reliable,4,True,0.274,True,1.0,True
+reliable,5,True,0.281,True,1.2,True

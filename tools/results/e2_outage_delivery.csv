@@ -1,0 +1,11 @@
+mode,rep,commands_sent,delivered_acked,delivery_rate_pct,all_acked_after_reconnect_s
+naive,1,20,0,0.0,
+naive,2,20,0,0.0,
+naive,3,20,0,0.0,
+naive,4,20,0,0.0,
+naive,5,20,0,0.0,
+reliable,1,20,20,100.0,1.0
+reliable,2,20,20,100.0,1.009
+reliable,3,20,20,100.0,1.014
+reliable,4,20,20,100.0,1.004
+reliable,5,20,20,100.0,0.996

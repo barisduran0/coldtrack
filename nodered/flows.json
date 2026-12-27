@@ -1,0 +1,367 @@
+[
+  {
+    "id": "tab_coldtrack",
+    "type": "tab",
+    "label": "ColdTrack",
+    "disabled": false,
+    "info": "ColdTrack dashboard and command tracking"
+  },
+  {
+    "id": "broker",
+    "type": "mqtt-broker",
+    "name": "mosquitto",
+    "broker": "mosquitto",
+    "port": "1883",
+    "clientid": "coldtrack-dashboard",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "15",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "dash_tab",
+    "type": "ui_tab",
+    "name": "ColdTrack",
+    "icon": "dashboard",
+    "order": 1,
+    "disabled": false,
+    "hidden": false
+  },
+  {
+    "id": "grp_devices",
+    "type": "ui_group",
+    "name": "Refrigerators",
+    "tab": "dash_tab",
+    "order": 1,
+    "disp": true,
+    "width": "12",
+    "collapse": false
+  },
+  {
+    "id": "grp_chart",
+    "type": "ui_group",
+    "name": "Temperature",
+    "tab": "dash_tab",
+    "order": 2,
+    "disp": true,
+    "width": "12",
+    "collapse": false
+  },
+  {
+    "id": "grp_cmd",
+    "type": "ui_group",
+    "name": "Send command",
+    "tab": "dash_tab",
+    "order": 3,
+    "disp": true,
+    "width": "4",
+    "collapse": false
+  },
+  {
+    "id": "grp_log",
+    "type": "ui_group",
+    "name": "Command log",
+    "tab": "dash_tab",
+    "order": 4,
+    "disp": true,
+    "width": "8",
+    "collapse": false
+  },
+  {
+    "id": "mqtt_in",
+    "type": "mqtt in",
+    "z": "tab_coldtrack",
+    "name": "all ColdTrack topics",
+    "topic": "coldtrack/+/+",
+    "qos": "1",
+    "datatype": "auto-detect",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 100,
+    "wires": [
+      [
+        "state"
+      ]
+    ]
+  },
+  {
+    "id": "tick",
+    "type": "inject",
+    "z": "tab_coldtrack",
+    "name": "every 1 s",
+    "props": [
+      {
+        "p": "kind",
+        "v": "tick",
+        "vt": "str"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "x": 140,
+    "y": 160,
+    "wires": [
+      [
+        "state"
+      ]
+    ]
+  },
+  {
+    "id": "state",
+    "type": "function",
+    "z": "tab_coldtrack",
+    "name": "dashboard state",
+    "func": "\n// Keeps the dashboard state: devices and the command log.\nconst devices = flow.get('devices') || {};\nconst commands = flow.get('commands') || {};\nconst order = flow.get('order') || [];\nconst TIMEOUT_MS = 10000;   // no device ACK within 10 s -> \"unconfirmed\"\nconst now = Date.now();\nlet chartMsg = null;\n\nfunction dev(id) {\n    if (!devices[id]) devices[id] = { id: id, status: 'unknown', temp: '-', setpoint: '-', alarm: false, lastSeen: null };\n    return devices[id];\n}\n\nif (msg.kind === 'sent') {\n    const c = msg.payload;\n    commands[c.cmd_id] = { cmd_id: c.cmd_id, device: msg.device, value: c.value, sentTs: now, state: 'sent', latency: null, puback: msg.qos === 1 ? 'yes' : 'no (QoS 0)' };\n    order.push(c.cmd_id);\n    while (order.length > 15) { delete commands[order.shift()]; }\n} else if (msg.kind === 'tick') {\n    for (const id of order) {\n        const c = commands[id];\n        if (c && c.state === 'sent' && now - c.sentTs > TIMEOUT_MS) c.state = 'UNCONFIRMED';\n    }\n} else if (typeof msg.topic === 'string' && msg.topic.startsWith('coldtrack/')) {\n    const parts = msg.topic.split('/');\n    const id = parts[1], kind = parts[2];\n    const p = (typeof msg.payload === 'object' && msg.payload) ? msg.payload : {};\n    if (kind === 'telemetry') {\n        const d = dev(id);\n        d.temp = p.temp; d.setpoint = p.setpoint; d.alarm = !!p.alarm; d.lastSeen = now;\n        chartMsg = { topic: id, payload: p.temp };\n    } else if (kind === 'status') {\n        dev(id).status = p.status || 'unknown';\n    } else if (kind === 'ack') {\n        const c = commands[p.cmd_id];\n        if (c && (c.state === 'sent' || c.state === 'UNCONFIRMED')) {\n            c.state = c.state === 'sent' ? 'confirmed' : 'confirmed (late)';\n            c.latency = now - c.sentTs;\n        }\n    }\n}\n\nflow.set('devices', devices);\nflow.set('commands', commands);\nflow.set('order', order);\n\nconst list = Object.values(devices).sort((a, b) => a.id.localeCompare(b.id)).map(d => Object.assign({}, d, {\n    age: d.lastSeen ? Math.round((now - d.lastSeen) / 1000) : '-'\n}));\nconst cmds = order.slice().reverse().map(id => commands[id]).filter(Boolean);\nreturn [{ payload: { devices: list, commands: cmds } }, chartMsg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 140,
+    "wires": [
+      [
+        "tpl_devices",
+        "tpl_cmds"
+      ],
+      [
+        "chart"
+      ]
+    ]
+  },
+  {
+    "id": "tpl_devices",
+    "type": "ui_template",
+    "z": "tab_coldtrack",
+    "group": "grp_devices",
+    "name": "device table",
+    "order": 1,
+    "width": "12",
+    "height": "4",
+    "format": "\n<table style=\"width:100%; border-collapse:collapse; font-size:14px\">\n  <tr style=\"text-align:left\"><th>Device</th><th>Status</th><th>Temp (&deg;C)</th><th>Setpoint</th><th>Last report</th></tr>\n  <tr ng-repeat=\"d in msg.payload.devices\" style=\"border-top:1px solid #ddd\">\n    <td>{{d.id}}</td>\n    <td><b ng-style=\"{color: d.status=='online' ? '#2e7d32' : (d.status=='offline' ? '#c62828' : '#777')}\">{{d.status}}</b></td>\n    <td>{{d.temp}} <b ng-if=\"d.alarm\" style=\"color:#c62828\">ALARM</b></td>\n    <td>{{d.setpoint}}</td>\n    <td>{{d.age}} s ago</td>\n  </tr>\n</table>\n",
+    "storeOutMessages": true,
+    "fwdInMessages": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 650,
+    "y": 100,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "tpl_cmds",
+    "type": "ui_template",
+    "z": "tab_coldtrack",
+    "group": "grp_log",
+    "name": "command log",
+    "order": 1,
+    "width": "8",
+    "height": "6",
+    "format": "\n<table style=\"width:100%; border-collapse:collapse; font-size:14px\">\n  <tr style=\"text-align:left\"><th>Cmd</th><th>Device</th><th>Setpoint</th><th>Broker PUBACK</th><th>Device ACK</th><th>Latency</th></tr>\n  <tr ng-repeat=\"c in msg.payload.commands\" style=\"border-top:1px solid #ddd\">\n    <td>{{c.cmd_id}}</td><td>{{c.device}}</td><td>{{c.value}}</td><td>{{c.puback}}</td>\n    <td><b ng-style=\"{color: c.state.indexOf('confirmed')==0 ? '#2e7d32' : (c.state=='UNCONFIRMED' ? '#c62828' : '#777')}\">{{c.state}}</b></td>\n    <td>{{c.latency !== null ? c.latency + ' ms' : '-'}}</td>\n  </tr>\n</table>\n",
+    "storeOutMessages": true,
+    "fwdInMessages": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 650,
+    "y": 140,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "chart",
+    "type": "ui_chart",
+    "z": "tab_coldtrack",
+    "name": "temperature",
+    "group": "grp_chart",
+    "order": 1,
+    "width": "12",
+    "height": "5",
+    "label": "Temperature (°C)",
+    "chartType": "line",
+    "legend": "true",
+    "xformat": "HH:mm:ss",
+    "interpolate": "linear",
+    "nodata": "waiting for data",
+    "dot": false,
+    "ymin": "0",
+    "ymax": "10",
+    "removeOlder": "5",
+    "removeOlderPoints": "",
+    "removeOlderUnit": "60",
+    "cutout": 0,
+    "useOneColor": false,
+    "useUTC": false,
+    "colors": [
+      "#1f77b4",
+      "#ff7f0e",
+      "#2ca02c",
+      "#d62728",
+      "#9467bd",
+      "#8c564b",
+      "#e377c2",
+      "#7f7f7f",
+      "#bcbd22"
+    ],
+    "outputs": 1,
+    "useDifferentColor": false,
+    "className": "",
+    "x": 650,
+    "y": 180,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "form",
+    "type": "ui_form",
+    "z": "tab_coldtrack",
+    "name": "command form",
+    "label": "",
+    "group": "grp_cmd",
+    "order": 1,
+    "width": "4",
+    "height": "1",
+    "options": [
+      {
+        "label": "Device (e.g. fridge1)",
+        "value": "device",
+        "type": "text",
+        "required": true,
+        "rows": null
+      },
+      {
+        "label": "New setpoint (°C)",
+        "value": "setpoint",
+        "type": "number",
+        "required": true,
+        "rows": null
+      }
+    ],
+    "formValue": {
+      "device": "fridge1",
+      "setpoint": "4"
+    },
+    "payload": "",
+    "submit": "send",
+    "cancel": "",
+    "topic": "",
+    "topicType": "str",
+    "splitLayout": "",
+    "className": "",
+    "x": 140,
+    "y": 260,
+    "wires": [
+      [
+        "build_cmd"
+      ]
+    ]
+  },
+  {
+    "id": "build_cmd",
+    "type": "function",
+    "z": "tab_coldtrack",
+    "name": "build command",
+    "func": "\n// Builds a command from the form and publishes it to coldtrack/<device>/cmd.\nconst reliable = (env.get('MODE') || 'reliable') === 'reliable';\nconst counter = (flow.get('cmdCounter') || 0) + 1;\nflow.set('cmdCounter', counter);\nconst device = String(msg.payload.device || 'fridge1').trim();\nconst cmd = { cmd_id: 'c' + counter, action: 'set_setpoint', value: Number(msg.payload.setpoint), ts: Date.now() };\nconst out = { topic: 'coldtrack/' + device + '/cmd', payload: JSON.stringify(cmd), qos: reliable ? 1 : 0, retain: false };\nconst log = { kind: 'sent', device: device, qos: out.qos, payload: cmd };\nreturn [out, log];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 260,
+    "wires": [
+      [
+        "mqtt_out"
+      ],
+      [
+        "state"
+      ]
+    ]
+  },
+  {
+    "id": "startup",
+    "type": "inject",
+    "z": "tab_coldtrack",
+    "name": "on start",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "2",
+    "topic": "",
+    "x": 130,
+    "y": 320,
+    "wires": [
+      [
+        "config_fn"
+      ]
+    ]
+  },
+  {
+    "id": "config_fn",
+    "type": "function",
+    "z": "tab_coldtrack",
+    "name": "default config",
+    "func": "\n// Publishes the default configuration for each fridge once at start-up.\n// Retained in reliable mode, so a fridge that (re)starts gets it immediately.\nconst reliable = (env.get('MODE') || 'reliable') === 'reliable';\nconst ids = (env.get('DEVICES') || 'fridge1,fridge2,fridge3').split(',');\nreturn [ids.map(id => ({\n    topic: 'coldtrack/' + id.trim() + '/config',\n    payload: JSON.stringify({ interval: 5, alarm_low: 2, alarm_high: 8 }),\n    qos: reliable ? 1 : 0,\n    retain: reliable\n}))];\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 320,
+    "wires": [
+      [
+        "mqtt_out"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out",
+    "type": "mqtt out",
+    "z": "tab_coldtrack",
+    "name": "publish",
+    "topic": "",
+    "qos": "",
+    "retain": "",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker",
+    "x": 600,
+    "y": 280,
+    "wires": []
+  }
+]

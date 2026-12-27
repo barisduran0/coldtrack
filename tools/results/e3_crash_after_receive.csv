@@ -1,0 +1,11 @@
+mode,rep,cmd_id,broker_puback,device_ack_within_10s,flagged_unconfirmed,offline_status_seen,recovered_after_restart,late_ack_after_restart_s
+reliable,1,1204615a,True,False,True,True,True,0.3
+reliable,2,f22f4278,True,False,True,True,True,0.336
+reliable,3,b6dccc71,True,False,True,True,True,0.3
+reliable,4,aab652d1,True,False,True,True,True,0.336
+reliable,5,9b5bf906,True,False,True,True,True,0.326
+naive,1,c44fd5a1,False,False,False,False,False,
+naive,2,0828a70c,False,False,False,False,False,
+naive,3,d7973a8a,False,False,False,False,False,
+naive,4,c8d2b173,False,False,False,False,False,
+naive,5,553b20f7,False,False,False,False,False,

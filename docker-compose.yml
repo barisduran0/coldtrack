@@ -1,0 +1,55 @@
+# ColdTrack: start everything with   docker compose up -d --build
+name: coldtrack
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+      - mosquitto-data:/mosquitto/data
+    networks: [iot]
+
+  fridge1: &fridge
+    build: ./fridge
+    environment:
+      DEVICE_ID: fridge1
+      MODE: ${MODE:-reliable}
+      KEEPALIVE: ${KEEPALIVE:-10}
+      SETPOINT: "5.0"
+    depends_on: [mosquitto]
+    restart: "no"
+    networks: [iot]
+
+  fridge2:
+    <<: *fridge
+    environment:
+      DEVICE_ID: fridge2
+      MODE: ${MODE:-reliable}
+      KEEPALIVE: ${KEEPALIVE:-10}
+      SETPOINT: "4.0"
+
+  fridge3:
+    <<: *fridge
+    environment:
+      DEVICE_ID: fridge3
+      MODE: ${MODE:-reliable}
+      KEEPALIVE: ${KEEPALIVE:-10}
+      SETPOINT: "6.0"
+
+  nodered:
+    build: ./nodered
+    ports:
+      - "1880:1880"
+    environment:
+      MODE: ${MODE:-reliable}
+      DEVICES: fridge1,fridge2,fridge3
+    depends_on: [mosquitto]
+    networks: [iot]
+
+networks:
+  iot:
+
+volumes:
+  mosquitto-data:
