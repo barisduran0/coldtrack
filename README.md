@@ -1,13 +1,13 @@
 # ColdTrack
 
-Reliable MQTT-based cold-chain monitoring with end-to-end command acknowledgement.
-CMP764 Next Generation IoT Applications, Fall 2026, application project (Barış Duran).
+MQTT-based cold-chain monitoring with end-to-end command acknowledgement.
+CMP764 Next Generation IoT Applications
 
 Three simulated refrigerators publish their temperature over MQTT, receive commands, and confirm each command with a device-level acknowledgement. A Node-RED dashboard shows temperatures, online/offline status and, for each command, both the broker acknowledgement (PUBACK) and the device acknowledgement. The whole system runs in Docker on one computer; no hardware is needed.
 
 ## Requirements
 
-- Docker Desktop (Windows or macOS) or Docker Engine with the Compose plugin (Linux)
+- Docker Desktop
 - Free ports 1880 (dashboard) and 1883 (MQTT broker)
 
 ## Start
